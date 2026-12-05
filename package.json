@@ -1,0 +1,1 @@
+{ "name": "sillian-die-weisse-linie", "version": "0.1.0", "description": "2D-Top-Down-Browsergame in Sillian (Osttirol)", "private": true, "scripts": { "test": "node tests/interior_test.js && node tests/map_test.js && node tests/lienz_test.js" } }

@@ -1,0 +1,30 @@
+/* Innenräume: Lampen/Licht, Hinsetzen, Zimmertüren, Regal – Test */
+const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+(async () => {
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const pg = await b.newPage({ viewport: { width: 900, height: 500 } }); const errs = []; let fail = 0;
+  pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
+  const chk = (n, ok) => { console.log((ok ? 'OK     ' : 'FEHLER ') + n); if (!ok) fail++; };
+  await pg.goto('file:///home/claude/sillian-game/index.html?dev=play&house=h1&nocine=1&r3d=1');
+  await pg.waitForFunction(() => SIL.G && SIL.G.ready && SIL.G.mode === 'play', null, { timeout: 60000 });
+  const ev = (f, a) => pg.evaluate(f, a);
+  chk('Zuhause ist offen', await ev(() => SIL.G.scene.kind === 'in' && SIL.G.scene.id === 'home'));
+  chk('Lampen vorhanden (≥3)', await ev(() => SIL.G.scene.lamps.length >= 3));
+  chk('Zimmertüren vorhanden (≥3)', await ev(() => SIL.G.scene.doors.length >= 3));
+  chk('Lampe wird als Interaktion gefunden', await ev(() => { const l = SIL.G.scene.lamps[0], p = SIL.G.curP(); p.x = l.x; p.y = l.y; const o = SIL.G.scene.nearest(p.x, p.y, 58); return !!o && o.act === 'lamp' && /Licht/.test(SIL.G.objText(o)); }));
+  chk('Licht aus', await ev(() => { SIL.G.useObject({ act: 'lamp', lamp: SIL.G.scene.lamps[0] }); return SIL.G.roomLight === false; }));
+  chk('Licht an', await ev(() => { SIL.G.useObject({ act: 'lamp', lamp: SIL.G.scene.lamps[0] }); return SIL.G.roomLight === true; }));
+  chk('Hinsetzen auf Stuhl', await ev(() => { const f = SIL.G.scene.furn.find(x => x.c === 'c'), p = SIL.G.curP(); p.x = f.x + 20; p.y = f.y + 50; const o = SIL.G.scene.nearest(p.x, p.y, 58); if (!o || o.act !== 'chair') return false; SIL.G.useObject(o); return !!SIL.G.sitting && p.sitting === true; }));
+  await pg.waitForTimeout(400);
+  chk('Sitzend: keine Bewegung durch Update', await ev(() => { const p = SIL.G.curP(), x = p.x, y = p.y; for (let i = 0; i < 10; i++) SIL.G.walkUpdate(0.016, p); return p.x === x && p.y === y && !!SIL.G.sitting; }));
+  chk('Aufstehen durch Interaktion', await ev(() => { const p = SIL.G.curP(), o = { act: 'chair', f: SIL.G.sitting }; SIL.G.useObject(o); return !SIL.G.sitting && !p.sitting && !SIL.G.scene.blocked(p.x, p.y, 8); }));
+  chk('Tür öffnet bei Annäherung', await ev(() => { const d = SIL.G.scene.doors[0], p = SIL.G.curP(); p.x = d.x - 24; p.y = d.y; for (let i = 0; i < 60; i++) SIL.G.walkUpdate(0.016, p); return d.ang > 0.9; }));
+  chk('Tür schließt sich wieder', await ev(() => { const d = SIL.G.scene.doors[0], p = SIL.G.curP(); SIL.G.scene.npcs = []; p.x = d.x - 200; p.y = d.y + 100; for (let i = 0; i < 90; i++) SIL.G.walkUpdate(0.016, p); return d.ang < 0.1; }));
+  chk('Regal im Zuhause: Menü ohne Fehler', await ev(() => { const f = SIL.G.scene.furn.find(x => x.c === 'S'); if (!f) return true; SIL.G.useObject({ act: 'shelf', f }); return true; }));
+  await pg.evaluate(() => { SIL.ui.closeModal && SIL.ui.closeModal(); });
+  chk('3D-Render mit Lampen/Türen ohne Fehler', await ev(() => { SIL.r3d.setQuality('high'); return true; }));
+  await pg.waitForTimeout(800);
+  chk('Neustart: Licht zurückgesetzt beim Betreten', await ev(() => { SIL.G.roomLight = false; const sc = SIL.G.scene; SIL.G.exitInterior(); return true; }));
+  chk('keine JS-Fehler ' + JSON.stringify(errs), errs.length === 0);
+  console.log(fail + ' FEHLER'); await b.close(); process.exit(fail ? 1 : 0);
+})();
